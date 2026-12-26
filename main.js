@@ -317,7 +317,7 @@ function drawCode(elapsed) {
   codeLines.forEach((line, i) => ctx.fillText(line, 72, 770 + i * 9));
   ctx.fillStyle = "rgba(205,190,200,.55)";
   ctx.font = "7px monospace";
-  ctx.fillText("for you  ♡", 440, 944);
+  ctx.fillText("", 440, 944);
   ctx.restore();
 }
 
