@@ -308,7 +308,7 @@ function drawButterfly(time, elapsed) {
   ctx.globalAlpha = appear;
   ctx.translate(x, y + bob);
   ctx.rotate(heading);
-  ctx.scale(0.66, 0.66);
+  ctx.scale(0.52, 0.52);
   ctx.shadowColor = "rgba(58,150,255,0.42)";
   ctx.shadowBlur = 7;
 
