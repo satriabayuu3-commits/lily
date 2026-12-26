@@ -5,26 +5,47 @@ const ctx = canvas.getContext("2d", { alpha: false });
 canvas.width = W;
 canvas.height = H;
 
-const sourceCanvas = document.createElement("canvas");
-sourceCanvas.width = W;
-sourceCanvas.height = H;
-const sourceCtx = sourceCanvas.getContext("2d", { willReadFrequently: true });
-
-const baseCanvas = document.createElement("canvas");
-baseCanvas.width = W;
-baseCanvas.height = H;
-const baseCtx = baseCanvas.getContext("2d");
-
-const codeCanvas = document.createElement("canvas");
-codeCanvas.width = W;
-codeCanvas.height = H;
-const codeCtx = codeCanvas.getContext("2d");
-
-unused butterfly canvasesconst clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const smooth = (a, b, v) => {
-  const t = clamp((v - a) / (b - a));
+const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
+const smooth = (from, to, value) => {
+  const t = clamp((value - from) / (to - from));
   return t * t * (3 - 2 * t);
 };
+
+const lowPower = (navigator.hardwareConcurrency || 4) <= 4;
+const FRAME_INTERVAL = lowPower ? 1000 / 24 : 1000 / 30;
+let startedAt = 0;
+let lastFrame = 0;
+let animationFrame = 0;
+let assetsReady = false;
+let spinRequested = false;
+let spinReady = false;
+let spinImage = null;
+
+const image = (src) => new Promise((resolve, reject) => {
+  const img = new Image();
+  img.onload = () => resolve(img);
+  img.onerror = reject;
+  img.src = src;
+});
+
+const lilyCenters = [
+  { x: 360, y: 322 }, { x: 230, y: 313 }, { x: 276, y: 361 },
+  { x: 435, y: 425 }, { x: 373, y: 366 }, { x: 237, y: 358 },
+  { x: 144, y: 402 }, { x: 188, y: 470 }, { x: 357, y: 480 }
+];
+
+let layers;
+const codeLines = [
+  "01  import numpy as np",
+  "02  from pygame import Surface",
+  "03  def arrange_bouquet():",
+  "04      lilies, roses = arrange()",
+  "05  class Lilies:",
+  "06      def curves(self):",
+  "07          return open_petals()",
+  "08  render_ascii(bouquet)",
+  "09  # made with love"
+];
 
 let seed = 4;
 function random() {
@@ -32,427 +53,272 @@ function random() {
   return seed / 4294967296;
 }
 
-const lowPower = (navigator.hardwareConcurrency || 4) <= 4;
-const PARTICLE_STEP = lowPower ? 12 : 10;
-const FRAME_INTERVAL = lowPower ? 1000 / 24 : 1000 / 30;
-const dust = Array.from({ length: lowPower ? 36 : 72 }, () => ({
+const dust = Array.from({ length: lowPower ? 34 : 58 }, () => ({
   x: random() * W,
   y: random() * H,
-  r: 0.35 + random() * 1.05,
-  speed: 0.12 + random() * 0.42,
+  radius: 0.35 + random() * 0.8,
+  speed: 0.15 + random() * 0.45,
   phase: random() * Math.PI * 2,
-  blue: random() > 0.76
+  blue: random() > 0.78
 }));
 
-const FLOWERS = [
-  { x: 229, y: 183, delay: 2.25 },
-  { x: 339, y: 176, delay: 2.68 },
-  { x: 132, y: 219, delay: 3.11 },
-  { x: 422, y: 249, delay: 3.54 },
-  { x: 192, y: 312, delay: 3.97 },
-  { x: 326, y: 310, delay: 4.40 },
-  { x: 92, y: 328, delay: 4.83 },
-  { x: 463, y: 335, delay: 5.26 }
-];
-
-const FLOWER_W = 116;
-const FLOWER_H = 104;
-const FLOWER_RX = 58;
-const FLOWER_RY = 52;
-const flowerCanvases = FLOWERS.map(() => {
-  const c = document.createElement("canvas");
-  c.width = FLOWER_W;
-  c.height = FLOWER_H;
-  return c;
+const particles = Array.from({ length: lowPower ? 70 : 110 }, () => {
+  const x = 70 + random() * 430;
+  const y = 220 + random() * 500;
+  const angle = random() * Math.PI * 2;
+  const distance = 80 + random() * 220;
+  return {
+    x, y,
+    sx: clamp(x + Math.cos(angle) * distance, -40, W + 40),
+    sy: clamp(y + Math.sin(angle) * distance, -40, H + 40),
+    delay: random() * 1.5,
+    duration: 2.7 + random() * 1.5,
+    phase: random() * Math.PI * 2,
+    glyph: [";", "{", "}", "0", "1", "~", "/", "*", "l"][Math.floor(random() * 9)],
+    color: random() > 0.5 ? "rgba(245,150,190,.55)" : "rgba(120,175,235,.48)"
+  };
 });
-const flowerContexts = flowerCanvases.map(c => c.getContext("2d"));
-const particles = [];
 
-function buildLayers() {
-  const src = sourceCtx.getImageData(0, 0, W, H);
-  const base = baseCtx.createImageData(W, H);
-  const code = codeCtx.createImageData(W, H);
-unused butterfly image data  const groupData = flowerCanvases.map(() =>
-    sourceCtx.createImageData(FLOWER_W, FLOWER_H)
-  );
-
-  const centers = FLOWERS.map(f => [f.x, f.y]);
-  const step = PARTICLE_STEP;
-
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4;
-      const r = src.data[i];
-      const g = src.data[i + 1];
-      const b = src.data[i + 2];
-      const a = src.data[i + 3];
-      const brightness = Math.max(r, g, b);
-
-      if (y >= 710 && brightness > 16) {
-        code.data[i] = r;
-        code.data[i + 1] = g;
-        code.data[i + 2] = b;
-        code.data[i + 3] = a;
-      }
-
-      if (y < 85 || y > 710 || brightness < 18) continue;
-
-      const isBlue = x >= 360 && x < 480 && y >= 80 && y < 230 &&
-        b > 70 && b > r * 1.22 && b > g * 1.03;
-
-      if (isBlue) continue;
-
-      const isFlowerRegion = y >= 105 && y <= 390 && x >= 25 && x <= 550;
-      let nearest = -1;
-      let isPetal = false;
-
-      if (isFlowerRegion) {
-        let best = Infinity;
-        for (let j = 0; j < centers.length; j++) {
-          const dx = (x - centers[j][0]) / FLOWER_RX;
-          const dy = (y - centers[j][1]) / FLOWER_RY;
-          const distance = dx * dx + dy * dy;
-          if (distance < best) {
-            best = distance;
-            nearest = j;
-          }
-        }
-
-        if (best < 1) {
-          const max = Math.max(r, g, b);
-          const min = Math.min(r, g, b);
-          const delta = max - min;
-          let hue = 0;
-          if (delta > 0) {
-            if (max === r) hue = 60 * (((g - b) / delta) % 6);
-            else if (max === g) hue = 60 * ((b - r) / delta + 2);
-            else hue = 60 * ((r - g) / delta + 4);
-            if (hue < 0) hue += 360;
-          }
-          const saturation = max > 0 ? delta / max : 0;
-          isPetal = (hue >= 270 || hue <= 42) && saturation > 0.18 && max > 45;
-        }
-      }
-
-      if (isPetal && nearest >= 0) {
-        const flower = FLOWERS[nearest];
-        const localX = x - (flower.x - FLOWER_RX);
-        const localY = y - (flower.y - FLOWER_RY);
-        const groupIndex = (localY * FLOWER_W + localX) * 4;
-        const gi = groupData[nearest].data;
-        gi[groupIndex] = r;
-        gi[groupIndex + 1] = g;
-        gi[groupIndex + 2] = b;
-        gi[groupIndex + 3] = a;
-        base.data[i] = Math.round(r * 0.82);
-        base.data[i + 1] = Math.round(g * 0.82);
-        base.data[i + 2] = Math.round(b * 0.82);
-      } else {
-        base.data[i] = r;
-        base.data[i + 1] = g;
-        base.data[i + 2] = b;
-      }
-      base.data[i + 3] = a;
-    }
-  }
-
-  baseCtx.putImageData(base, 0, 0);
-  codeCtx.putImageData(code, 0, 0);
-  groupData.forEach((data, i) => flowerContexts[i].putImageData(data, 0, 0));
-
-  const pixels = src.data;
-  for (let y = 2; y < H; y += step) {
-    for (let x = 0; x < W; x += step) {
-      const i = (y * W + x) * 4;
-      const r = pixels[i];
-      const g = pixels[i + 1];
-      const b = pixels[i + 2];
-      const light = 0.30 * r + 0.59 * g + 0.11 * b;
-      if (light < 34 || y >= 710) continue;
-
-      const isBlue = x >= 360 && x < 480 && y >= 80 && y < 230 &&
-        b > 70 && b > r * 1.22 && b > g * 1.03;
-      if (isBlue) continue;
-
-      let best = Infinity;
-      for (const f of FLOWERS) {
-        const dx = (x - f.x) / 58;
-        const dy = (y - f.y) / 52;
-        best = Math.min(best, dx * dx + dy * dy);
-      }
-      if (y >= 105 && y <= 390 && x >= 25 && x <= 550 && best < 1) continue;
-
-      const angle = random() * Math.PI * 2;
-      const distance = 90 + random() * 270;
-      const delay = y > 315 ? 0.35 : 0.15;
-      const duration = y > 315 ? 3.8 : 4.2;
-      let glyphs = "i;:01{}";
-      if (b > r * 1.12 && b > g * 0.92) glyphs = "\\/morpho{}";
-      else if (g > r * 1.08 && g > b * 0.85) glyphs = ";,leaf()";
-      else if (r > 130 && b > 65) glyphs = "~;lily()";
-
-      const size = random() > 0.55 ? 5 : 6;
-      particles.push({
-        x, y,
-        sx: clamp(x + Math.cos(angle) * distance, -80, W + 80),
-        sy: clamp(y + Math.sin(angle) * distance * 0.72, -80, H + 80),
-        delay,
-        duration,
-        phase: random() * Math.PI * 2,
-        glyph: glyphs[Math.floor(random() * glyphs.length)],
-        color: `rgb(${r},${g},${b})`,
-        font: `bold ${size}px monospace`
-      });
-    }
-  }
-}
-
-let startedAt = 0;
-let animationFrame = 0;
-let lastFrame = 0;
-
-function drawDust(time) {
-  for (const p of dust) {
-    const x = (p.x + Math.sin(time * p.speed + p.phase) * 18 + W) % W;
-    const y = (p.y - time * (3 + p.speed * 5) + H * 2) % H;
-    ctx.fillStyle = p.blue
-      ? "rgba(105,170,255,0.22)"
-      : "rgba(205,170,190,0.16)";
-    ctx.beginPath();
-    ctx.arc(x, y, p.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function drawParticles(elapsed) {
-  if (elapsed > 8.2) return;
-
-  ctx.textBaseline = "middle";
-  for (const p of particles) {
-    const q = clamp((elapsed - p.delay) / p.duration);
-    if (q <= 0) continue;
-
-    const eased = q * q * (3 - 2 * q);
-    const drift = (1 - eased) * 13;
-    const x = p.sx + (p.x - p.sx) * eased +
-      Math.sin(elapsed * 1.35 + p.phase) * drift;
-    const y = p.sy + (p.y - p.sy) * eased +
-      Math.cos(elapsed * 1.2 + p.phase) * drift;
-
-    ctx.globalAlpha = 0.16 + 0.72 * q;
-    ctx.fillStyle = p.color;
-    ctx.font = p.font;
-    ctx.fillText(p.glyph, x, y);
-  }
-  ctx.globalAlpha = 1;
-}
-
-function drawBouquet(time, elapsed) {
-  const baseReveal = smooth(0.35, 6.1, elapsed);
-  const sway = Math.sin(time * 0.42);
-  const angle = sway * 0.055;
-  const yaw = 0.92 + 0.08 * (0.5 + 0.5 * Math.cos(time * 0.28));
-
-  ctx.save();
-  ctx.translate(288, 385);
-  ctx.rotate(angle);
-  ctx.scale(yaw, 1 + 0.006 * Math.sin(time * 0.55));
-  ctx.translate(-288, -385);
-
-  ctx.globalAlpha = baseReveal;
-  ctx.drawImage(baseCanvas, 0, 0);
-
-  FLOWERS.forEach((flower, i) => {
-    const reveal = smooth(flower.delay, flower.delay + 0.82, elapsed);
-    const pulse = elapsed > flower.delay + 0.82
-      ? 0.008 * Math.sin(time * 1.35 + i * 0.8)
-      : 0;
-    const scale = 0.35 + 0.65 * reveal + pulse;
-    const left = flower.x - FLOWER_RX;
-    const top = flower.y - FLOWER_RY;
-
-    ctx.save();
-    ctx.globalAlpha = baseReveal * reveal;
-    ctx.translate(flower.x, flower.y);
-    ctx.rotate((1 - reveal) * Math.sin(time * 1.6 + i) * 0.12);
-    ctx.scale(scale, scale);
-    ctx.translate(-flower.x, -flower.y);
-    ctx.shadowColor = "rgba(255,125,190,0.55)";
-    ctx.shadowBlur = 10 * reveal;
-    ctx.drawImage(flowerCanvases[i], left, top);
-    ctx.restore();
-  });
-
-  ctx.restore();
-  ctx.globalAlpha = 1;
-}
-
-function drawButterfly(time, elapsed) {
-  const appear = smooth(4.0, 5.1, elapsed);
-  if (appear <= 0) return;
-
-  // A small wandering path beside the bouquet, not a circular orbit.
-  const flight = Math.max(0, elapsed - 4.0);
-  const xAt = t => 431 + 12 * Math.sin(t * 0.42) + 3.5 * Math.sin(t * 1.05);
-  const yAt = t => 154 + 10 * Math.sin(t * 0.58 + 0.7) + 2.8 * Math.sin(t * 1.3);
-  const x = xAt(flight);
-  const y = yAt(flight);
-  const vx = xAt(flight + 0.04) - xAt(flight - 0.04);
-  const vy = yAt(flight + 0.04) - yAt(flight - 0.04);
-  const heading = clamp(vx * 0.003 - vy * 0.0015, -0.10, 0.10);
-  const flap = Math.sin(time * 9.8);
-  const wingAngle = 0.34 * flap;
-  const bob = Math.sin(time * 3.1) * 1.2;
-
-  ctx.save();
-  ctx.globalAlpha = appear;
-  ctx.translate(x, y + bob);
-  ctx.rotate(heading);
-  ctx.scale(0.52, 0.52);
-  ctx.shadowColor = "rgba(58,150,255,0.42)";
-  ctx.shadowBlur = 7;
-
-  function wing(side, angle) {
-    ctx.save();
-    ctx.scale(side, 1);
-    ctx.rotate(angle);
-
-    const upper = ctx.createLinearGradient(3, -28, 43, -4);
-    upper.addColorStop(0, "#b8f4ff");
-    upper.addColorStop(0.32, "#37b8ff");
-    upper.addColorStop(0.72, "#1768d5");
-    upper.addColorStop(1, "#102b78");
-
-    ctx.beginPath();
-    ctx.moveTo(1, -3);
-    ctx.bezierCurveTo(9, -18, 25, -36, 40, -30);
-    ctx.bezierCurveTo(54, -24, 47, -7, 10, 6);
-    ctx.bezierCurveTo(7, 3, 4, 0, 1, -3);
-    ctx.closePath();
-    ctx.fillStyle = upper;
-    ctx.fill();
-    ctx.lineWidth = 1.8;
-    ctx.strokeStyle = "rgba(7,28,76,0.9)";
-    ctx.stroke();
-
-    const lower = ctx.createLinearGradient(2, 3, 29, 28);
-    lower.addColorStop(0, "#39bfff");
-    lower.addColorStop(0.62, "#1769d2");
-    lower.addColorStop(1, "#10285f");
-    ctx.beginPath();
-    ctx.moveTo(5, 3);
-    ctx.bezierCurveTo(19, 5, 33, 13, 29, 25);
-    ctx.bezierCurveTo(25, 38, 10, 31, 1, 8);
-    ctx.closePath();
-    ctx.fillStyle = lower;
-    ctx.fill();
-    ctx.strokeStyle = "rgba(7,28,76,0.86)";
-    ctx.stroke();
-
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = "rgba(193,244,255,0.72)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(4, 1);
-    ctx.quadraticCurveTo(22, -12, 39, -27);
-    ctx.moveTo(7, 5);
-    ctx.quadraticCurveTo(18, 15, 26, 28);
-    ctx.stroke();
-
-    ctx.fillStyle = "rgba(224,250,255,0.95)";
-    for (const [sx, sy, radius] of [[34,-24,1.7],[41,-19,1.25],[29,-28,1.1],[23,24,1.1]]) {
-      ctx.beginPath();
-      ctx.arc(sx, sy, radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  wing(-1, wingAngle);
-  wing(1, -wingAngle);
-
-  // Thorax, abdomen and antennae stay steady while the wings flap.
-  ctx.shadowBlur = 2;
-  ctx.fillStyle = "#10285c";
-  ctx.beginPath();
-  ctx.ellipse(0, 4, 2.8, 15, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#55cfff";
-  ctx.beginPath();
-  ctx.ellipse(0, -5, 2.4, 5.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = "#173b79";
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.moveTo(-1, -8);
-  ctx.quadraticCurveTo(-7, -18, -11, -17);
-  ctx.moveTo(1, -8);
-  ctx.quadraticCurveTo(7, -18, 11, -17);
-  ctx.stroke();
-
-  ctx.restore();
-  ctx.globalAlpha = 1;
-}
-function drawCode(elapsed) {
-  ctx.globalAlpha = smooth(4.8, 6.5, elapsed);
-  ctx.drawImage(codeCanvas, 0, 0);
-  ctx.globalAlpha = 1;
-}
-
-function frame(now) {
-  if (document.hidden) return;
-  if (now - lastFrame < FRAME_INTERVAL) {
-    animationFrame = requestAnimationFrame(frame);
-    return;
-  }
-  lastFrame = now;
-
-  const elapsed = (now - startedAt) / 1000;
-  ctx.fillStyle = "#050505";
-  ctx.fillRect(0, 0, W, H);
-
-  drawDust(elapsed);
-  drawParticles(elapsed);
-  drawBouquet(elapsed, elapsed);
-  drawButterfly(elapsed, elapsed);
-  drawCode(elapsed);
-
-  animationFrame = requestAnimationFrame(frame);
-}
-
-function replay() {
-  cancelAnimationFrame(animationFrame);
-  startedAt = performance.now();
-  lastFrame = 0;
-  animationFrame = requestAnimationFrame(frame);
-}
-
-async function loadArtwork() {
+async function loadAssets() {
   try {
-    const names = ["00", "01", "02", "03", "04", "05"];
-    const chunks = await Promise.all(names.map(async name => {
-      const response = await fetch(`./art-part-${name}.txt?v=3`);
-      if (!response.ok) throw new Error("Artwork part could not be loaded");
-      return response.text();
-    }));
-
-    const binary = atob(chunks.join("").trim());
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-
-    const art = new Image();
-    art.onload = () => {
-      sourceCtx.drawImage(art, 0, 0, W, H);
-      buildLayers();
-      URL.revokeObjectURL(art.src);
-      replay();
-    };
-    art.onerror = showError;
-    art.src = URL.createObjectURL(new Blob([bytes], { type: "image/webp" }));
+    const names = ["wrapper", "leaves", "roses"];
+    for (let i = 0; i < 9; i++) names.push("lily-" + String(i).padStart(2, "0"));
+    const loaded = await Promise.all(names.map(name => image("./assets/" + name + ".webp")));
+    layers = Object.fromEntries(names.map((name, i) => [name, loaded[i]]));
+    assetsReady = true;
+    replay();
   } catch (error) {
     showError();
   }
+}
+
+function startSpinLoad() {
+  if (spinRequested) return;
+  spinRequested = true;
+  spinImage = new Image();
+  spinImage.onload = () => { spinReady = true; };
+  spinImage.onerror = () => { spinReady = false; };
+  spinImage.src = "./assets/bouquet-spin.webp";
+}
+
+function drawDust(time) {
+  ctx.save();
+  for (const p of dust) {
+    const x = (p.x + Math.sin(time * p.speed + p.phase) * 13 + W) % W;
+    const y = (p.y - time * (3 + p.speed * 5) + H * 2) % H;
+    ctx.fillStyle = p.blue ? "rgba(95,160,255,.18)" : "rgba(225,175,195,.13)";
+    ctx.beginPath();
+    ctx.arc(x, y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawParticles(elapsed) {
+  if (elapsed > 6.4) return;
+  ctx.save();
+  ctx.textBaseline = "middle";
+  for (const p of particles) {
+    const progress = clamp((elapsed - p.delay) / p.duration);
+    if (progress <= 0) continue;
+    const eased = progress * progress * (3 - 2 * progress);
+    const drift = (1 - eased) * 12;
+    const x = p.sx + (p.x - p.sx) * eased + Math.sin(elapsed * 1.3 + p.phase) * drift;
+    const y = p.sy + (p.y - p.sy) * eased + Math.cos(elapsed * 1.1 + p.phase) * drift;
+    ctx.globalAlpha = 0.68 * (1 - progress * 0.55);
+    ctx.fillStyle = p.color;
+    ctx.font = "bold 6px monospace";
+    ctx.fillText(p.glyph, x, y);
+  }
+  ctx.restore();
+}
+
+const BOUQUET_CENTER = { x: 288, y: 380 };
+const BOUQUET_SCALE = 0.78;
+function applyBouquetTransform() {
+  ctx.translate(BOUQUET_CENTER.x, BOUQUET_CENTER.y);
+  ctx.scale(BOUQUET_SCALE, BOUQUET_SCALE);
+  ctx.translate(-BOUQUET_CENTER.x, -BOUQUET_CENTER.y);
+}
+
+function drawBaseLayer(img, opacity, scaleFactor = 1) {
+  if (!img || opacity <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  ctx.translate(BOUQUET_CENTER.x, BOUQUET_CENTER.y);
+  ctx.scale(BOUQUET_SCALE * scaleFactor, BOUQUET_SCALE * scaleFactor);
+  ctx.translate(-BOUQUET_CENTER.x, -BOUQUET_CENTER.y);
+  ctx.drawImage(img, 0, 0, W, H);
+  ctx.restore();
+}
+
+function drawLily(img, index, reveal, time) {
+  if (!img || reveal <= 0) return;
+  const center = lilyCenters[index];
+  const gx = BOUQUET_CENTER.x + (center.x - BOUQUET_CENTER.x) * BOUQUET_SCALE;
+  const gy = BOUQUET_CENTER.y + (center.y - BOUQUET_CENTER.y) * BOUQUET_SCALE;
+  const bloom = 0.68 + 0.32 * reveal;
+  const tilt = (1 - reveal) * Math.sin(time * 1.3 + index * 0.9) * 0.09;
+  ctx.save();
+  ctx.globalAlpha = reveal;
+  applyBouquetTransform();
+  ctx.translate(gx, gy);
+  ctx.rotate(tilt);
+  ctx.scale(bloom, bloom);
+  ctx.translate(-gx, -gy);
+  ctx.drawImage(img, 0, 0, W, H);
+  ctx.restore();
+}
+
+function drawBouquet(time, elapsed) {
+  const wrapper = smooth(0.25, 1.75, elapsed);
+  const leaves = smooth(0.9, 3.0, elapsed);
+  const roses = smooth(1.7, 4.2, elapsed);
+  const spinFade = spinReady ? smooth(7.9, 8.8, elapsed) : 0;
+
+  drawBaseLayer(layers.wrapper, wrapper * (1 - spinFade), 0.76 + 0.24 * wrapper);
+  drawBaseLayer(layers.leaves, leaves * (1 - spinFade), 0.84 + 0.16 * leaves);
+  drawBaseLayer(layers.roses, roses * (1 - spinFade), 0.78 + 0.22 * roses);
+
+  for (let i = 0; i < 9; i++) {
+    const delay = 2.5 + i * 0.39;
+    const reveal = smooth(delay, delay + 0.78, elapsed) * (1 - spinFade);
+    drawLily(layers["lily-" + String(i).padStart(2, "0")], i, reveal, time);
+  }
+
+  if (elapsed > 7.9 && !spinRequested) startSpinLoad();
+  if (spinImage && spinReady && spinFade > 0) {
+    ctx.save();
+    ctx.globalAlpha = spinFade;
+    applyBouquetTransform();
+    ctx.drawImage(spinImage, 0, 0, W, H);
+    ctx.restore();
+  }
+}
+
+function drawWing(side, spread, flap) {
+  ctx.save();
+  ctx.scale(side * spread, 1);
+  ctx.rotate(side * flap);
+
+  const hind = ctx.createLinearGradient(2, 4, 36, 42);
+  hind.addColorStop(0, "#a8edff");
+  hind.addColorStop(0.42, "#269bea");
+  hind.addColorStop(1, "#103c91");
+  ctx.beginPath();
+  ctx.moveTo(4, 3);
+  ctx.bezierCurveTo(20, 4, 43, 17, 38, 35);
+  ctx.bezierCurveTo(34, 51, 13, 43, 0, 11);
+  ctx.closePath();
+  ctx.fillStyle = hind;
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = "rgba(7,29,78,.92)";
+  ctx.stroke();
+
+  const fore = ctx.createLinearGradient(4, -42, 58, 2);
+  fore.addColorStop(0, "#d9fbff");
+  fore.addColorStop(0.22, "#72d9ff");
+  fore.addColorStop(0.56, "#238fe9");
+  fore.addColorStop(0.84, "#1552b0");
+  fore.addColorStop(1, "#102c70");
+  ctx.beginPath();
+  ctx.moveTo(1, 1);
+  ctx.bezierCurveTo(10, -20, 34, -49, 56, -39);
+  ctx.bezierCurveTo(72, -31, 61, -8, 13, 9);
+  ctx.bezierCurveTo(8, 7, 4, 4, 1, 1);
+  ctx.closePath();
+  ctx.fillStyle = fore;
+  ctx.fill();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "rgba(7,29,78,.95)";
+  ctx.stroke();
+
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 0.9;
+  ctx.strokeStyle = "rgba(204,245,255,.78)";
+  ctx.beginPath();
+  ctx.moveTo(4, 3);
+  ctx.quadraticCurveTo(25, -16, 55, -37);
+  ctx.moveTo(6, 4);
+  ctx.quadraticCurveTo(25, -1, 43, -13);
+  ctx.moveTo(8, 7);
+  ctx.quadraticCurveTo(24, 21, 35, 37);
+  ctx.moveTo(4, 6);
+  ctx.quadraticCurveTo(17, 9, 31, 28);
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(229,250,255,.96)";
+  for (const [x, y, radius] of [[48, -33, 1.8], [57, -28, 1.4], [43, -39, 1.2], [30, 34, 1.1]]) {
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawButterfly(time, elapsed) {
+  const appear = smooth(4.0, 4.9, elapsed);
+  if (appear <= 0) return;
+  const flight = Math.max(0, elapsed - 4.0);
+  const xAt = t => 390 + 14 * Math.sin(t * 0.38) + 4 * Math.sin(t * 1.08 + 0.8);
+  const yAt = t => 286 + 9 * Math.sin(t * 0.52 + 0.7) + 3.2 * Math.sin(t * 1.24);
+  const x = xAt(flight);
+  const y = yAt(flight);
+  const vx = xAt(flight + 0.05) - xAt(flight - 0.05);
+  const vy = yAt(flight + 0.05) - yAt(flight - 0.05);
+  const heading = clamp(Math.atan2(vy, vx) * 0.12, -0.14, 0.14);
+  const wingBeat = Math.sin(time * 8.8);
+  const spread = 0.38 + 0.62 * Math.abs(wingBeat);
+  const flap = wingBeat * 0.13;
+
+  ctx.save();
+  ctx.globalAlpha = appear;
+  ctx.translate(x, y + Math.sin(time * 3.1) * 1.4);
+  ctx.rotate(heading);
+  ctx.scale(0.64, 0.64);
+  ctx.shadowColor = "rgba(47,143,255,.5)";
+  ctx.shadowBlur = 8;
+  drawWing(-1, spread, flap);
+  drawWing(1, spread, -flap);
+
+  ctx.shadowBlur = 2;
+  ctx.fillStyle = "#10234f";
+  ctx.beginPath();
+  ctx.ellipse(0, 7, 2.6, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#4ebeff";
+  ctx.beginPath();
+  ctx.ellipse(0, -5, 2.5, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#183a72";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-1, -8);
+  ctx.quadraticCurveTo(-7, -20, -12, -18);
+  ctx.moveTo(1, -8);
+  ctx.quadraticCurveTo(7, -20, 12, -18);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCode(elapsed) {
+  const alpha = smooth(5.6, 6.8, elapsed);
+  if (alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "rgba(205,190,200,.72)";
+  ctx.font = "bold 8px monospace";
+  ctx.fillText("lily_bouquet.py", 72, 756);
+  ctx.font = "6px monospace";
+  ctx.fillStyle = "rgba(170,165,172,.64)";
+  codeLines.forEach((line, i) => ctx.fillText(line, 72, 770 + i * 9));
+  ctx.fillStyle = "rgba(205,190,200,.55)";
+  ctx.font = "7px monospace";
+  ctx.fillText("for you  ♡", 440, 944);
+  ctx.restore();
 }
 
 function showError() {
@@ -460,22 +326,55 @@ function showError() {
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#d6a9bd";
   ctx.font = "12px monospace";
-  ctx.fillText("lily artwork could not load", 32, H / 2);
+  ctx.fillText("bouquet assets are being prepared", 34, H / 2);
   ctx.fillStyle = "#888";
-  ctx.fillText("refresh the page and try again", 32, H / 2 + 24);
+  ctx.fillText("refresh in a moment", 34, H / 2 + 24);
+}
+
+function frame(now) {
+  if (document.hidden || !assetsReady) return;
+  if (now - lastFrame < FRAME_INTERVAL) {
+    animationFrame = requestAnimationFrame(frame);
+    return;
+  }
+  lastFrame = now;
+  const elapsed = (now - startedAt) / 1000;
+  ctx.fillStyle = "#050505";
+  ctx.fillRect(0, 0, W, H);
+  drawDust(elapsed);
+  drawParticles(elapsed);
+  drawBouquet(elapsed, elapsed);
+  drawDust(elapsed + 0.3);
+  drawButterfly(elapsed, elapsed);
+  drawCode(elapsed);
+  animationFrame = requestAnimationFrame(frame);
+}
+
+function replay() {
+  if (!assetsReady) return;
+  cancelAnimationFrame(animationFrame);
+  startedAt = performance.now();
+  lastFrame = 0;
+  spinRequested = false;
+  spinReady = false;
+  spinImage = null;
+  animationFrame = requestAnimationFrame(frame);
 }
 
 canvas.addEventListener("click", replay);
 window.addEventListener("keydown", event => {
-  if (event.key === "r" || event.key === "R" || event.code === "Space") replay();
+  if (event.key === "r" || event.key === "R" || event.code === "Space") {
+    if (event.code === "Space") event.preventDefault();
+    replay();
+  }
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     cancelAnimationFrame(animationFrame);
-  } else {
+  } else if (assetsReady) {
     lastFrame = 0;
     animationFrame = requestAnimationFrame(frame);
   }
 });
 
-loadArtwork();
+loadAssets();

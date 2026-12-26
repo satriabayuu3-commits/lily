@@ -1,24 +1,22 @@
 # Lily Bouquet
 
-A 9:16 animated lily bouquet based on the supplied reference and the original `lily_bouquet.py` renderer. The bouquet artwork keeps the source's colored code-glyph look; JavaScript animates particles as the wrapper, flowers, and code panel come together.
+A portrait 9:16 bouquet animation built from the supplied \`lily_bouquet.py\` renderer.
 
-## Files
-- `index.html` — page shell.
-- `style.css` — black portrait layout.
-- `main.js` — particle assembly animation and replay controls.
-- `art-part-00.txt` through `art-part-05.txt` — compressed artwork data used by the page.
+## How it works
+- \`lily_bouquet.py\` is the original 3D flower, paper, ribbon, and lighting source.
+- \`render_assets.py\` renders transparent bouquet layers and a real 3D rotation loop from that source.
+- \`main.js\` assembles the layers, reveals lilies one by one, draws a separate animated butterfly, and then plays the pre-rendered rotation.
+- The browser does not run the heavy Python renderer. It only draws optimized WebP assets on a small canvas.
 
-## Run locally
-Open the folder with VS Code Live Server, or run:
-```bash
-py -m http.server 8000
-```
-Then open `http://localhost:8000`.
+## Generate assets locally
+\`\`\`bash
+python -m pip install numpy pillow
+python render_assets.py static
+python render_assets.py spin
+python -m http.server 8000
+\`\`\`
+Then open \`http://localhost:8000\`.
 
-## Deploy on GitHub Pages
-1. Open **Settings → Pages**.
-2. Choose **Deploy from a branch**.
-3. Select branch `main` and folder `/(root)`.
-4. Save and wait for deployment.
+GitHub Actions runs \`render_assets.py\` when the source or renderer changes and commits the generated files in \`assets/\`. GitHub Pages then publishes the updated site.
 
-Tap/click the artwork or press `R` / `Space` to replay the animation. The page no longer depends on Three.js or an external font CDN.
+Tap/click the artwork or press \`R\` / \`Space\` to replay the assembly.
