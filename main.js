@@ -5,10 +5,25 @@ const ctx = canvas.getContext("2d", { alpha: false });
 canvas.width = W;
 canvas.height = H;
 
-const target = document.createElement("canvas");
-target.width = W;
-target.height = H;
-const targetCtx = target.getContext("2d", { willReadFrequently: true });
+const sourceCanvas = document.createElement("canvas");
+sourceCanvas.width = W;
+sourceCanvas.height = H;
+const sourceCtx = sourceCanvas.getContext("2d", { willReadFrequently: true });
+
+const baseCanvas = document.createElement("canvas");
+baseCanvas.width = W;
+baseCanvas.height = H;
+const baseCtx = baseCanvas.getContext("2d");
+
+const codeCanvas = document.createElement("canvas");
+codeCanvas.width = W;
+codeCanvas.height = H;
+const codeCtx = codeCanvas.getContext("2d");
+
+const butterflyCanvas = document.createElement("canvas");
+butterflyCanvas.width = 120;
+butterflyCanvas.height = 150;
+const butterflyCtx = butterflyCanvas.getContext("2d");
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, v) => {
@@ -22,51 +37,209 @@ function random() {
   return seed / 4294967296;
 }
 
-const particles = [];
-const dust = Array.from({ length: 260 }, () => ({
+const lowPower = (navigator.hardwareConcurrency || 4) <= 4;
+const PARTICLE_STEP = lowPower ? 12 : 10;
+const FRAME_INTERVAL = lowPower ? 1000 / 24 : 1000 / 30;
+const dust = Array.from({ length: lowPower ? 36 : 72 }, () => ({
   x: random() * W,
   y: random() * H,
-  r: 0.35 + random() * 1.15,
+  r: 0.35 + random() * 1.05,
   speed: 0.12 + random() * 0.42,
   phase: random() * Math.PI * 2,
   blue: random() > 0.76
 }));
 
-function prepareParticles() {
-  const pixels = targetCtx.getImageData(0, 0, W, H).data;
-  for (let y = 2; y < H; y += 6) {
-    for (let x = 0; x < W; x += 6) {
+const FLOWERS = [
+  { x: 229, y: 183, delay: 2.25 },
+  { x: 339, y: 176, delay: 2.68 },
+  { x: 132, y: 219, delay: 3.11 },
+  { x: 422, y: 249, delay: 3.54 },
+  { x: 192, y: 312, delay: 3.97 },
+  { x: 326, y: 310, delay: 4.40 },
+  { x: 92, y: 328, delay: 4.83 },
+  { x: 463, y: 335, delay: 5.26 }
+];
+
+const FLOWER_W = 116;
+const FLOWER_H = 104;
+const FLOWER_RX = 58;
+const FLOWER_RY = 52;
+const flowerCanvases = FLOWERS.map(() => {
+  const c = document.createElement("canvas");
+  c.width = FLOWER_W;
+  c.height = FLOWER_H;
+  return c;
+});
+const flowerMaskCanvases = FLOWERS.map(() => {
+  const c = document.createElement("canvas");
+  c.width = FLOWER_W;
+  c.height = FLOWER_H;
+  return c;
+});
+const flowerContexts = flowerCanvases.map(c => c.getContext("2d"));
+const flowerMaskContexts = flowerMaskCanvases.map(c => c.getContext("2d"));
+const particles = [];
+
+function buildLayers() {
+  const src = sourceCtx.getImageData(0, 0, W, H);
+  const base = baseCtx.createImageData(W, H);
+  const code = codeCtx.createImageData(W, H);
+  const butterfly = butterflyCtx.createImageData(120, 150);
+  const groupData = flowerCanvases.map(() =>
+    sourceCtx.createImageData(FLOWER_W, FLOWER_H)
+  );
+  const maskData = flowerMaskCanvases.map(() =>
+    sourceCtx.createImageData(FLOWER_W, FLOWER_H)
+  );
+
+  const centers = FLOWERS.map(f => [f.x, f.y]);
+  const step = PARTICLE_STEP;
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
-      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      const r = src.data[i];
+      const g = src.data[i + 1];
+      const b = src.data[i + 2];
+      const a = src.data[i + 3];
+      const brightness = Math.max(r, g, b);
+
+      if (y >= 710 && brightness > 16) {
+        code.data[i] = r;
+        code.data[i + 1] = g;
+        code.data[i + 2] = b;
+        code.data[i + 3] = a;
+      }
+
+      if (y < 85 || y > 710 || brightness < 18) continue;
+
+      const isBlue = x >= 360 && x < 480 && y >= 80 && y < 230 &&
+        b > 70 && b > r * 1.22 && b > g * 1.03;
+
+      if (isBlue) {
+        const bi = ((y - 80) * 120 + (x - 360)) * 4;
+        butterfly.data[bi] = r;
+        butterfly.data[bi + 1] = g;
+        butterfly.data[bi + 2] = b;
+        butterfly.data[bi + 3] = a;
+        continue;
+      }
+
+      const isFlowerRegion = y >= 105 && y <= 390 && x >= 25 && x <= 550;
+      let weight = 0;
+      let nearest = -1;
+
+      if (isFlowerRegion) {
+        let best = Infinity;
+        for (let j = 0; j < centers.length; j++) {
+          const dx = (x - centers[j][0]) / 58;
+          const dy = (y - centers[j][1]) / 52;
+          const distance = dx * dx + dy * dy;
+          if (distance < best) {
+            best = distance;
+            nearest = j;
+          }
+        }
+        if (best < 1) weight = 1 - smooth(0.70, 1, Math.sqrt(best));
+      }
+
+      if (weight > 0.001 && nearest >= 0) {
+        const flower = FLOWERS[nearest];
+        const localX = x - (flower.x - FLOWER_RX);
+        const localY = y - (flower.y - FLOWER_RY);
+        const groupIndex = (localY * FLOWER_W + localX) * 4;
+
+        const gi = groupData[nearest].data;
+        gi[groupIndex] = r;
+        gi[groupIndex + 1] = g;
+        gi[groupIndex + 2] = b;
+        gi[groupIndex + 3] = Math.round(a * weight);
+
+        const mi = maskData[nearest].data;
+        mi[groupIndex + 3] = Math.round(255 * weight);
+      }
+
+      base.data[i] = r;
+      base.data[i + 1] = g;
+      base.data[i + 2] = b;
+      base.data[i + 3] = a;
+    }
+  }
+
+  baseCtx.putImageData(base, 0, 0);
+  codeCtx.putImageData(code, 0, 0);
+  butterflyCtx.putImageData(butterfly, 0, 0);
+  butterflyCtx.save();
+  butterflyCtx.strokeStyle = "rgba(105,175,255,0.92)";
+  butterflyCtx.lineWidth = 2;
+  butterflyCtx.lineCap = "round";
+  butterflyCtx.beginPath();
+  butterflyCtx.moveTo(60, 68);
+  butterflyCtx.lineTo(60, 105);
+  butterflyCtx.moveTo(60, 70);
+  butterflyCtx.lineTo(51, 57);
+  butterflyCtx.moveTo(60, 70);
+  butterflyCtx.lineTo(69, 57);
+  butterflyCtx.stroke();
+  butterflyCtx.fillStyle = "rgba(35,85,150,0.95)";
+  butterflyCtx.beginPath();
+  butterflyCtx.ellipse(60, 86, 3.2, 19, 0, 0, Math.PI * 2);
+  butterflyCtx.fill();
+  butterflyCtx.restore();
+
+  groupData.forEach((data, i) => flowerContexts[i].putImageData(data, 0, 0));
+  maskData.forEach((data, i) => flowerMaskContexts[i].putImageData(data, 0, 0));
+
+  const pixels = src.data;
+  for (let y = 2; y < H; y += step) {
+    for (let x = 0; x < W; x += step) {
+      const i = (y * W + x) * 4;
+      const r = pixels[i];
+      const g = pixels[i + 1];
+      const b = pixels[i + 2];
       const light = 0.30 * r + 0.59 * g + 0.11 * b;
-      if (light < 34) continue;
+      if (light < 34 || y >= 710) continue;
+
+      const isBlue = x >= 360 && x < 480 && y >= 80 && y < 230 &&
+        b > 70 && b > r * 1.22 && b > g * 1.03;
+      if (isBlue) continue;
+
+      let best = Infinity;
+      for (const f of FLOWERS) {
+        const dx = (x - f.x) / 58;
+        const dy = (y - f.y) / 52;
+        best = Math.min(best, dx * dx + dy * dy);
+      }
+      if (y >= 105 && y <= 390 && x >= 25 && x <= 550 && best < 1) continue;
 
       const angle = random() * Math.PI * 2;
       const distance = 90 + random() * 270;
-      const delay = y > 720 ? 4.55 : y > 315 ? 0.25 : 1.65;
-      const duration = y > 720 ? 2.7 : y > 315 ? 4.0 : 4.8;
+      const delay = y > 315 ? 0.35 : 0.15;
+      const duration = y > 315 ? 3.8 : 4.2;
       let glyphs = "i;:01{}";
       if (b > r * 1.12 && b > g * 0.92) glyphs = "\\/morpho{}";
       else if (g > r * 1.08 && g > b * 0.85) glyphs = ";,leaf()";
       else if (r > 130 && b > 65) glyphs = "~;lily()";
-      const glyph = glyphs[Math.floor(random() * glyphs.length)];
 
+      const size = random() > 0.55 ? 5 : 6;
       particles.push({
-        x, y, r, g, b, glyph,
+        x, y,
         sx: clamp(x + Math.cos(angle) * distance, -80, W + 80),
         sy: clamp(y + Math.sin(angle) * distance * 0.72, -80, H + 80),
         delay,
         duration,
         phase: random() * Math.PI * 2,
-        size: 4.5 + random() * 1.4
+        glyph: glyphs[Math.floor(random() * glyphs.length)],
+        color: `rgb(${r},${g},${b})`,
+        font: `bold ${size}px monospace`
       });
     }
   }
 }
 
-let art;
 let startedAt = 0;
 let animationFrame = 0;
+let lastFrame = 0;
 
 function drawDust(time) {
   for (const p of dust) {
@@ -81,49 +254,121 @@ function drawDust(time) {
   }
 }
 
+function drawParticles(elapsed) {
+  if (elapsed > 8.2) return;
+
+  ctx.textBaseline = "middle";
+  for (const p of particles) {
+    const q = clamp((elapsed - p.delay) / p.duration);
+    if (q <= 0) continue;
+
+    const eased = q * q * (3 - 2 * q);
+    const drift = (1 - eased) * 13;
+    const x = p.sx + (p.x - p.sx) * eased +
+      Math.sin(elapsed * 1.35 + p.phase) * drift;
+    const y = p.sy + (p.y - p.sy) * eased +
+      Math.cos(elapsed * 1.2 + p.phase) * drift;
+
+    ctx.globalAlpha = 0.16 + 0.72 * q;
+    ctx.fillStyle = p.color;
+    ctx.font = p.font;
+    ctx.fillText(p.glyph, x, y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawBouquet(time, elapsed) {
+  const baseReveal = smooth(0.35, 6.1, elapsed);
+  const sway = Math.sin(time * 0.42);
+  const angle = sway * 0.055;
+  const yaw = 0.92 + 0.08 * (0.5 + 0.5 * Math.cos(time * 0.28));
+
+  ctx.save();
+  ctx.translate(288, 385);
+  ctx.rotate(angle);
+  ctx.scale(yaw, 1 + 0.006 * Math.sin(time * 0.55));
+  ctx.translate(-288, -385);
+
+  ctx.globalAlpha = baseReveal;
+  ctx.drawImage(baseCanvas, 0, 0);
+
+  FLOWERS.forEach((flower, i) => {
+    const reveal = smooth(flower.delay, flower.delay + 0.82, elapsed);
+    const pulse = elapsed > flower.delay + 0.82
+      ? 0.006 * Math.sin(time * 1.35 + i * 0.8)
+      : 0;
+    const scale = 0.72 + 0.28 * reveal + pulse;
+    const left = flower.x - FLOWER_RX;
+    const top = flower.y - FLOWER_RY;
+
+    ctx.save();
+    ctx.globalAlpha = baseReveal * (1 - reveal);
+    ctx.drawImage(flowerMaskCanvases[i], left, top);
+    ctx.globalAlpha = baseReveal * reveal;
+    ctx.translate(flower.x, flower.y);
+    ctx.scale(scale, scale);
+    ctx.translate(-flower.x, -flower.y);
+    ctx.drawImage(flowerCanvases[i], left, top);
+    ctx.restore();
+  });
+
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+function drawButterfly(time, elapsed) {
+  const appear = smooth(4.0, 5.1, elapsed);
+  if (appear <= 0) return;
+
+  const orbit = time * 0.48;
+  const x = 288 + Math.cos(orbit) * 164;
+  const y = 205 + Math.sin(orbit * 1.22) * 86;
+  const flap = 0.34 + 0.66 * Math.abs(Math.sin(time * 8.5));
+  const tilt = Math.sin(orbit * 1.22) * 0.24;
+
+  ctx.save();
+  ctx.globalAlpha = appear;
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+  ctx.scale(flap, 1);
+  ctx.shadowColor = "rgba(90,155,255,0.58)";
+  ctx.shadowBlur = 8;
+  ctx.drawImage(butterflyCanvas, -42, -52.5, 84, 105);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+function drawCode(elapsed) {
+  ctx.globalAlpha = smooth(4.8, 6.5, elapsed);
+  ctx.drawImage(codeCanvas, 0, 0);
+  ctx.globalAlpha = 1;
+}
+
 function frame(now) {
+  if (document.hidden) return;
+  if (now - lastFrame < FRAME_INTERVAL) {
+    animationFrame = requestAnimationFrame(frame);
+    return;
+  }
+  lastFrame = now;
+
   const elapsed = (now - startedAt) / 1000;
   ctx.fillStyle = "#050505";
   ctx.fillRect(0, 0, W, H);
+
   drawDust(elapsed);
+  drawParticles(elapsed);
+  drawBouquet(elapsed, elapsed);
+  drawButterfly(elapsed, elapsed);
+  drawCode(elapsed);
 
-  if (elapsed < 8.2) {
-    ctx.textBaseline = "middle";
-    ctx.font = "bold 6px monospace";
-
-    for (const p of particles) {
-      const q = clamp((elapsed - p.delay) / p.duration);
-      if (q <= 0) continue;
-      const eased = q * q * (3 - 2 * q);
-      const drift = (1 - eased) * 16;
-      const x = p.sx + (p.x - p.sx) * eased
-        + Math.sin(elapsed * 1.4 + p.phase) * drift;
-      const y = p.sy + (p.y - p.sy) * eased
-        + Math.cos(elapsed * 1.25 + p.phase) * drift;
-      const alpha = 0.16 + 0.72 * q;
-      ctx.font = `bold ${p.size}px monospace`;
-      ctx.fillStyle = `rgba(${p.r},${p.g},${p.b},${alpha})`;
-      ctx.fillText(p.glyph, x, y);
-    }
-
-    const reveal = smooth(5.8, 8.15, elapsed);
-    ctx.globalAlpha = reveal;
-    ctx.drawImage(target, 0, 0);
-    ctx.globalAlpha = 1;
-  } else {
-    ctx.drawImage(target, 0, 0);
-  }
-
-  if (elapsed < 8.35) {
-    animationFrame = requestAnimationFrame(frame);
-  } else {
-    ctx.drawImage(target, 0, 0);
-  }
+  animationFrame = requestAnimationFrame(frame);
 }
 
 function replay() {
   cancelAnimationFrame(animationFrame);
   startedAt = performance.now();
+  lastFrame = 0;
   animationFrame = requestAnimationFrame(frame);
 }
 
@@ -131,22 +376,23 @@ async function loadArtwork() {
   try {
     const names = ["00", "01", "02", "03", "04", "05"];
     const chunks = await Promise.all(names.map(async name => {
-      const response = await fetch(`./art-part-${name}.txt?v=2`);
+      const response = await fetch(`./art-part-${name}.txt?v=3`);
       if (!response.ok) throw new Error("Artwork part could not be loaded");
       return response.text();
     }));
-    const encoded = chunks.join("").trim();
-    const binary = atob(encoded);
+
+    const binary = atob(chunks.join("").trim());
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
 
-    art = new Image();
+    const art = new Image();
     art.onload = () => {
-      targetCtx.drawImage(art, 0, 0, W, H);
-      prepareParticles();
+      sourceCtx.drawImage(art, 0, 0, W, H);
+      buildLayers();
+      URL.revokeObjectURL(art.src);
       replay();
     };
-    art.onerror = () => showError();
+    art.onerror = showError;
     art.src = URL.createObjectURL(new Blob([bytes], { type: "image/webp" }));
   } catch (error) {
     showError();
@@ -166,6 +412,14 @@ function showError() {
 canvas.addEventListener("click", replay);
 window.addEventListener("keydown", event => {
   if (event.key === "r" || event.key === "R" || event.code === "Space") replay();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    cancelAnimationFrame(animationFrame);
+  } else {
+    lastFrame = 0;
+    animationFrame = requestAnimationFrame(frame);
+  }
 });
 
 loadArtwork();
