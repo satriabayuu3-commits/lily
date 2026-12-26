@@ -217,7 +217,7 @@ function animate(now){
   lilies.scale.setScalar(smooth(2.1,6,t));
   roses.scale.setScalar(smooth(3,6.6,t));
   bow.scale.setScalar(smooth(1.5,3.5,t));
-  bouquet.rotation.y=Math.sin(t*.22)*.06;bouquet.position.y=Math.sin(t*.55)*.035;
+  bouquet.rotation.order='YXZ';bouquet.rotation.x=THREE.MathUtils.degToRad(30);bouquet.rotation.y=THREE.MathUtils.degToRad(81.933)+Math.sin(t*.22)*.06;bouquet.position.y=Math.sin(t*.55)*.035;
   butterfly.position.set(1.5+Math.sin(t*.85)*.32,2.5+Math.sin(t*1.2)*.18,.8+Math.cos(t*.8)*.12);
   butterfly.rotation.z=Math.sin(t*.7)*.12;
   const flap=Math.sin(t*13)*.62;left.rotation.y=flap;right.rotation.y=-flap;
