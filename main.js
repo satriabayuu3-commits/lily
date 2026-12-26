@@ -311,7 +311,7 @@ function drawCode(elapsed) {
   ctx.textBaseline = "top";
   ctx.fillStyle = "rgba(205,190,200,.72)";
   ctx.font = "bold 8px monospace";
-  ctx.fillText("lily_bouquet.py", 72, 756);
+  ctx.fillText("A flower as beautiful as she is", 72, 756);
   ctx.font = "6px monospace";
   ctx.fillStyle = "rgba(170,165,172,.64)";
   codeLines.forEach((line, i) => ctx.fillText(line, 72, 770 + i * 9));
