@@ -3,5 +3,5 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#050505}
 body{display:grid;place-items:center;color:#aaa;font-family:monospace}
 .stage{position:relative;width:min(100vw,56.25dvh);height:min(100dvh,177.7778vw);aspect-ratio:9/16;overflow:hidden;background:#050505}
 #art{display:block;width:100%;height:100%;image-rendering:auto;touch-action:manipulation}
-.hint{position:absolute;right:14px;bottom:max(10px,env(safe-area-inset-bottom));color:rgba(175,175,175,.22);font-size:8px;pointer-events:none;transition:color .3s}
+.hint{position:absolute;right:14px;bottom:max(10px,env(safe-area-inset-bottom));color:rgba(175,175,175,.85);font-size:8px;pointer-events:none;transition:color .3s}
 .stage:hover .hint{color:rgba(175,175,175,.5)}
