@@ -359,45 +359,109 @@ function drawButterfly(time, elapsed) {
   const appear = smooth(4.0, 5.1, elapsed);
   if (appear <= 0) return;
 
+  // A small wandering path beside the bouquet, not a circular orbit.
   const flight = Math.max(0, elapsed - 4.0);
-  const xAt = t =>
-    421 + 17 * Math.sin(t * 0.34) + 6 * Math.sin(t * 0.93 + 1.4);
-  const yAt = t =>
-    156 + 11 * Math.sin(t * 0.48 + 0.65) + 4 * Math.sin(t * 1.16 + 2.0);
-
+  const xAt = t => 431 + 12 * Math.sin(t * 0.42) + 3.5 * Math.sin(t * 1.05);
+  const yAt = t => 154 + 10 * Math.sin(t * 0.58 + 0.7) + 2.8 * Math.sin(t * 1.3);
   const x = xAt(flight);
   const y = yAt(flight);
-  const vx = xAt(flight + 0.05) - xAt(flight - 0.05);
-  const vy = yAt(flight + 0.05) - yAt(flight - 0.05);
-  const tilt = clamp(vx * 0.006 - vy * 0.002, -0.13, 0.13);
-  const flap = Math.sin(time * 9.2);
-  const wingAngle = 0.48 * flap;
-  const bodyBob = Math.sin(time * 3.4) * 1.5;
-  const size = 0.72 + 0.012 * Math.sin(time * 1.8);
+  const vx = xAt(flight + 0.04) - xAt(flight - 0.04);
+  const vy = yAt(flight + 0.04) - yAt(flight - 0.04);
+  const heading = clamp(vx * 0.003 - vy * 0.0015, -0.10, 0.10);
+  const flap = Math.sin(time * 9.8);
+  const wingAngle = 0.34 * flap;
+  const bob = Math.sin(time * 3.1) * 1.2;
 
   ctx.save();
   ctx.globalAlpha = appear;
-  ctx.translate(x, y + bodyBob);
-  ctx.rotate(tilt);
-  ctx.scale(size, size);
-  ctx.shadowColor = "rgba(90,155,255,0.52)";
-  ctx.shadowBlur = 5;
+  ctx.translate(x, y + bob);
+  ctx.rotate(heading);
+  ctx.scale(0.66, 0.66);
+  ctx.shadowColor = "rgba(58,150,255,0.42)";
+  ctx.shadowBlur = 7;
 
-  ctx.save();
-  ctx.rotate(wingAngle);
-  ctx.drawImage(leftWingCanvas, -60, -82);
-  ctx.restore();
+  function wing(side, angle) {
+    ctx.save();
+    ctx.scale(side, 1);
+    ctx.rotate(angle);
 
-  ctx.save();
-  ctx.rotate(-wingAngle);
-  ctx.drawImage(rightWingCanvas, -60, -82);
-  ctx.restore();
+    const upper = ctx.createLinearGradient(3, -28, 43, -4);
+    upper.addColorStop(0, "#b8f4ff");
+    upper.addColorStop(0.32, "#37b8ff");
+    upper.addColorStop(0.72, "#1768d5");
+    upper.addColorStop(1, "#102b78");
 
-  ctx.drawImage(bodyCanvas, -60, -82);
+    ctx.beginPath();
+    ctx.moveTo(1, -3);
+    ctx.bezierCurveTo(9, -18, 25, -36, 40, -30);
+    ctx.bezierCurveTo(54, -24, 47, -7, 10, 6);
+    ctx.bezierCurveTo(7, 3, 4, 0, 1, -3);
+    ctx.closePath();
+    ctx.fillStyle = upper;
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = "rgba(7,28,76,0.9)";
+    ctx.stroke();
+
+    const lower = ctx.createLinearGradient(2, 3, 29, 28);
+    lower.addColorStop(0, "#39bfff");
+    lower.addColorStop(0.62, "#1769d2");
+    lower.addColorStop(1, "#10285f");
+    ctx.beginPath();
+    ctx.moveTo(5, 3);
+    ctx.bezierCurveTo(19, 5, 33, 13, 29, 25);
+    ctx.bezierCurveTo(25, 38, 10, 31, 1, 8);
+    ctx.closePath();
+    ctx.fillStyle = lower;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(7,28,76,0.86)";
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(193,244,255,0.72)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(4, 1);
+    ctx.quadraticCurveTo(22, -12, 39, -27);
+    ctx.moveTo(7, 5);
+    ctx.quadraticCurveTo(18, 15, 26, 28);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(224,250,255,0.95)";
+    for (const [sx, sy, radius] of [[34,-24,1.7],[41,-19,1.25],[29,-28,1.1],[23,24,1.1]]) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  wing(-1, wingAngle);
+  wing(1, -wingAngle);
+
+  // Thorax, abdomen and antennae stay steady while the wings flap.
+  ctx.shadowBlur = 2;
+  ctx.fillStyle = "#10285c";
+  ctx.beginPath();
+  ctx.ellipse(0, 4, 2.8, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#55cfff";
+  ctx.beginPath();
+  ctx.ellipse(0, -5, 2.4, 5.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#173b79";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-1, -8);
+  ctx.quadraticCurveTo(-7, -18, -11, -17);
+  ctx.moveTo(1, -8);
+  ctx.quadraticCurveTo(7, -18, 11, -17);
+  ctx.stroke();
+
   ctx.restore();
   ctx.globalAlpha = 1;
 }
-
 function drawCode(elapsed) {
   ctx.globalAlpha = smooth(4.8, 6.5, elapsed);
   ctx.drawImage(codeCanvas, 0, 0);
