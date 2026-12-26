@@ -1,36 +1,23 @@
-# A Little Bouquet for You 🌷
+# Lily Bouquet — ASCII Particle Version
 
-Website buket lily 3D menggunakan Three.js, dengan kupu-kupu animasi dan pesan kecil.
+A portrait 3D lily bouquet study inspired by the supplied reference video and the uploaded \`lily_bouquet.py\` source. The scene is rendered in Three.js, then converted into colored code-like glyphs on a black canvas. The bouquet assembles in layers from drifting particles.
 
-## Isi project
+## Files
+- \`index.html\` — page shell and Three.js import map.
+- \`style.css\` — black 9:16 portrait layout.
+- \`main.js\` — procedural lilies, rose filler, leaves, wrapper, ribbon, butterfly, ASCII rendering, and assembly animation.
 
-- index.html — struktur halaman dan pesan.
-- style.css — tampilan responsive.
-- main.js — bunga lily procedural, pembungkus, pita, kupu-kupu, dan animasi.
+## Run locally
+Open the folder in VS Code and use Live Server, or run:
+\`\`\`bash
+py -m http.server 8000
+\`\`\`
+Then open \`http://localhost:8000\`.
 
-## Menjalankan di komputer
+## Deploy on GitHub Pages
+1. Open **Settings → Pages**.
+2. Choose **Deploy from a branch**.
+3. Select branch \`main\` and folder \`/(root)\`.
+4. Save and wait for deployment.
 
-Jalankan lewat local server, jangan hanya double-click index.html.
-
-Cara mudah: buka folder di VS Code, install extension Live Server, lalu klik kanan index.html dan pilih Open with Live Server.
-
-Atau gunakan Python:
-
-    py -m http.server 8000
-
-Lalu buka http://localhost:8000.
-
-## Deploy gratis ke GitHub Pages
-
-1. Buka Settings → Pages.
-2. Pada Build and deployment, pilih Deploy from a branch.
-3. Pilih branch main dan folder /(root), lalu klik Save.
-4. Tunggu proses deployment selesai. Link website akan muncul di halaman Pages.
-
-## Mengubah pesan
-
-Edit teks di index.html, terutama bagian letter-copy, letter-sign, dan judul halaman.
-
-## Catatan
-
-Three.js dan Google Fonts dimuat dari CDN, jadi koneksi internet diperlukan saat membuka website.
+Three.js and JetBrains Mono are loaded from CDNs, so the page needs an internet connection when opened. Tap/click the canvas or press \`R\` to replay the assembly animation.
