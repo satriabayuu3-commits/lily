@@ -25,6 +25,21 @@ butterflyCanvas.width = 120;
 butterflyCanvas.height = 150;
 const butterflyCtx = butterflyCanvas.getContext("2d");
 
+const leftWingCanvas = document.createElement("canvas");
+leftWingCanvas.width = 120;
+leftWingCanvas.height = 150;
+const leftWingCtx = leftWingCanvas.getContext("2d");
+
+const rightWingCanvas = document.createElement("canvas");
+rightWingCanvas.width = 120;
+rightWingCanvas.height = 150;
+const rightWingCtx = rightWingCanvas.getContext("2d");
+
+const bodyCanvas = document.createElement("canvas");
+bodyCanvas.width = 120;
+bodyCanvas.height = 150;
+const bodyCtx = bodyCanvas.getContext("2d");
+
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, v) => {
   const t = clamp((v - a) / (b - a));
@@ -190,6 +205,27 @@ function buildLayers() {
   butterflyCtx.fill();
   butterflyCtx.restore();
 
+  leftWingCtx.clearRect(0, 0, 120, 150);
+  leftWingCtx.save();
+  leftWingCtx.beginPath();
+  leftWingCtx.rect(0, 0, 60, 150);
+  leftWingCtx.clip();
+  leftWingCtx.drawImage(butterflyCanvas, 0, 0);
+  leftWingCtx.restore();
+  leftWingCtx.clearRect(50, 0, 10, 150);
+
+  rightWingCtx.clearRect(0, 0, 120, 150);
+  rightWingCtx.save();
+  rightWingCtx.beginPath();
+  rightWingCtx.rect(60, 0, 60, 150);
+  rightWingCtx.clip();
+  rightWingCtx.drawImage(butterflyCanvas, 0, 0);
+  rightWingCtx.restore();
+  rightWingCtx.clearRect(60, 0, 10, 150);
+
+  bodyCtx.clearRect(0, 0, 120, 150);
+  bodyCtx.drawImage(butterflyCanvas, 50, 48, 20, 65, 50, 48, 20, 65);
+
   groupData.forEach((data, i) => flowerContexts[i].putImageData(data, 0, 0));
 
   const pixels = src.data;
@@ -323,20 +359,41 @@ function drawButterfly(time, elapsed) {
   const appear = smooth(4.0, 5.1, elapsed);
   if (appear <= 0) return;
 
-  const orbit = time * 0.48;
-  const x = 288 + Math.cos(orbit) * 164;
-  const y = 205 + Math.sin(orbit * 1.22) * 86;
-  const flap = 0.34 + 0.66 * Math.abs(Math.sin(time * 8.5));
-  const tilt = Math.sin(orbit * 1.22) * 0.24;
+  const flight = Math.max(0, elapsed - 4.0);
+  const xAt = t =>
+    421 + 17 * Math.sin(t * 0.34) + 6 * Math.sin(t * 0.93 + 1.4);
+  const yAt = t =>
+    156 + 11 * Math.sin(t * 0.48 + 0.65) + 4 * Math.sin(t * 1.16 + 2.0);
+
+  const x = xAt(flight);
+  const y = yAt(flight);
+  const vx = xAt(flight + 0.05) - xAt(flight - 0.05);
+  const vy = yAt(flight + 0.05) - yAt(flight - 0.05);
+  const tilt = clamp(vx * 0.006 - vy * 0.002, -0.13, 0.13);
+  const flap = Math.sin(time * 9.2);
+  const wingAngle = 0.48 * flap;
+  const bodyBob = Math.sin(time * 3.4) * 1.5;
+  const size = 0.72 + 0.012 * Math.sin(time * 1.8);
 
   ctx.save();
   ctx.globalAlpha = appear;
-  ctx.translate(x, y);
+  ctx.translate(x, y + bodyBob);
   ctx.rotate(tilt);
-  ctx.scale(flap, 1);
-  ctx.shadowColor = "rgba(90,155,255,0.58)";
-  ctx.shadowBlur = 8;
-  ctx.drawImage(butterflyCanvas, -42, -52.5, 84, 105);
+  ctx.scale(size, size);
+  ctx.shadowColor = "rgba(90,155,255,0.52)";
+  ctx.shadowBlur = 5;
+
+  ctx.save();
+  ctx.rotate(wingAngle);
+  ctx.drawImage(leftWingCanvas, -60, -82);
+  ctx.restore();
+
+  ctx.save();
+  ctx.rotate(-wingAngle);
+  ctx.drawImage(rightWingCanvas, -60, -82);
+  ctx.restore();
+
+  ctx.drawImage(bodyCanvas, -60, -82);
   ctx.restore();
   ctx.globalAlpha = 1;
 }
