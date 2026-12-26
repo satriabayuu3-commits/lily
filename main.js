@@ -70,14 +70,7 @@ const flowerCanvases = FLOWERS.map(() => {
   c.height = FLOWER_H;
   return c;
 });
-const flowerMaskCanvases = FLOWERS.map(() => {
-  const c = document.createElement("canvas");
-  c.width = FLOWER_W;
-  c.height = FLOWER_H;
-  return c;
-});
 const flowerContexts = flowerCanvases.map(c => c.getContext("2d"));
-const flowerMaskContexts = flowerMaskCanvases.map(c => c.getContext("2d"));
 const particles = [];
 
 function buildLayers() {
@@ -86,9 +79,6 @@ function buildLayers() {
   const code = codeCtx.createImageData(W, H);
   const butterfly = butterflyCtx.createImageData(120, 150);
   const groupData = flowerCanvases.map(() =>
-    sourceCtx.createImageData(FLOWER_W, FLOWER_H)
-  );
-  const maskData = flowerMaskCanvases.map(() =>
     sourceCtx.createImageData(FLOWER_W, FLOWER_H)
   );
 
@@ -126,42 +116,55 @@ function buildLayers() {
       }
 
       const isFlowerRegion = y >= 105 && y <= 390 && x >= 25 && x <= 550;
-      let weight = 0;
       let nearest = -1;
+      let isPetal = false;
 
       if (isFlowerRegion) {
         let best = Infinity;
         for (let j = 0; j < centers.length; j++) {
-          const dx = (x - centers[j][0]) / 58;
-          const dy = (y - centers[j][1]) / 52;
+          const dx = (x - centers[j][0]) / FLOWER_RX;
+          const dy = (y - centers[j][1]) / FLOWER_RY;
           const distance = dx * dx + dy * dy;
           if (distance < best) {
             best = distance;
             nearest = j;
           }
         }
-        if (best < 1) weight = 1 - smooth(0.70, 1, Math.sqrt(best));
+
+        if (best < 1) {
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          const delta = max - min;
+          let hue = 0;
+          if (delta > 0) {
+            if (max === r) hue = 60 * (((g - b) / delta) % 6);
+            else if (max === g) hue = 60 * ((b - r) / delta + 2);
+            else hue = 60 * ((r - g) / delta + 4);
+            if (hue < 0) hue += 360;
+          }
+          const saturation = max > 0 ? delta / max : 0;
+          isPetal = (hue >= 270 || hue <= 42) && saturation > 0.18 && max > 45;
+        }
       }
 
-      if (weight > 0.001 && nearest >= 0) {
+      if (isPetal && nearest >= 0) {
         const flower = FLOWERS[nearest];
         const localX = x - (flower.x - FLOWER_RX);
         const localY = y - (flower.y - FLOWER_RY);
         const groupIndex = (localY * FLOWER_W + localX) * 4;
-
         const gi = groupData[nearest].data;
         gi[groupIndex] = r;
         gi[groupIndex + 1] = g;
         gi[groupIndex + 2] = b;
-        gi[groupIndex + 3] = Math.round(a * weight);
-
-        const mi = maskData[nearest].data;
-        mi[groupIndex + 3] = Math.round(255 * weight);
+        gi[groupIndex + 3] = a;
+        base.data[i] = Math.round(r * 0.82);
+        base.data[i + 1] = Math.round(g * 0.82);
+        base.data[i + 2] = Math.round(b * 0.82);
+      } else {
+        base.data[i] = r;
+        base.data[i + 1] = g;
+        base.data[i + 2] = b;
       }
-
-      base.data[i] = r;
-      base.data[i + 1] = g;
-      base.data[i + 2] = b;
       base.data[i + 3] = a;
     }
   }
@@ -188,7 +191,6 @@ function buildLayers() {
   butterflyCtx.restore();
 
   groupData.forEach((data, i) => flowerContexts[i].putImageData(data, 0, 0));
-  maskData.forEach((data, i) => flowerMaskContexts[i].putImageData(data, 0, 0));
 
   const pixels = src.data;
   for (let y = 2; y < H; y += step) {
@@ -295,19 +297,20 @@ function drawBouquet(time, elapsed) {
   FLOWERS.forEach((flower, i) => {
     const reveal = smooth(flower.delay, flower.delay + 0.82, elapsed);
     const pulse = elapsed > flower.delay + 0.82
-      ? 0.006 * Math.sin(time * 1.35 + i * 0.8)
+      ? 0.008 * Math.sin(time * 1.35 + i * 0.8)
       : 0;
-    const scale = 0.72 + 0.28 * reveal + pulse;
+    const scale = 0.35 + 0.65 * reveal + pulse;
     const left = flower.x - FLOWER_RX;
     const top = flower.y - FLOWER_RY;
 
     ctx.save();
-    ctx.globalAlpha = baseReveal * (1 - reveal);
-    ctx.drawImage(flowerMaskCanvases[i], left, top);
     ctx.globalAlpha = baseReveal * reveal;
     ctx.translate(flower.x, flower.y);
+    ctx.rotate((1 - reveal) * Math.sin(time * 1.6 + i) * 0.12);
     ctx.scale(scale, scale);
     ctx.translate(-flower.x, -flower.y);
+    ctx.shadowColor = "rgba(255,125,190,0.55)";
+    ctx.shadowBlur = 10 * reveal;
     ctx.drawImage(flowerCanvases[i], left, top);
     ctx.restore();
   });
