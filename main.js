@@ -34,8 +34,8 @@ const dust = Array.from({ length: 260 }, () => ({
 
 function prepareParticles() {
   const pixels = targetCtx.getImageData(0, 0, W, H).data;
-  for (let y = 2; y < H; y += 4) {
-    for (let x = 0; x < W; x += 4) {
+  for (let y = 2; y < H; y += 6) {
+    for (let x = 0; x < W; x += 6) {
       const i = (y * W + x) * 4;
       const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
       const light = 0.30 * r + 0.59 * g + 0.11 * b;
