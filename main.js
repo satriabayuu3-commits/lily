@@ -20,27 +20,7 @@ codeCanvas.width = W;
 codeCanvas.height = H;
 const codeCtx = codeCanvas.getContext("2d");
 
-const butterflyCanvas = document.createElement("canvas");
-butterflyCanvas.width = 120;
-butterflyCanvas.height = 150;
-const butterflyCtx = butterflyCanvas.getContext("2d");
-
-const leftWingCanvas = document.createElement("canvas");
-leftWingCanvas.width = 120;
-leftWingCanvas.height = 150;
-const leftWingCtx = leftWingCanvas.getContext("2d");
-
-const rightWingCanvas = document.createElement("canvas");
-rightWingCanvas.width = 120;
-rightWingCanvas.height = 150;
-const rightWingCtx = rightWingCanvas.getContext("2d");
-
-const bodyCanvas = document.createElement("canvas");
-bodyCanvas.width = 120;
-bodyCanvas.height = 150;
-const bodyCtx = bodyCanvas.getContext("2d");
-
-const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+unused butterfly canvasesconst clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, v) => {
   const t = clamp((v - a) / (b - a));
   return t * t * (3 - 2 * t);
@@ -92,8 +72,7 @@ function buildLayers() {
   const src = sourceCtx.getImageData(0, 0, W, H);
   const base = baseCtx.createImageData(W, H);
   const code = codeCtx.createImageData(W, H);
-  const butterfly = butterflyCtx.createImageData(120, 150);
-  const groupData = flowerCanvases.map(() =>
+unused butterfly image data  const groupData = flowerCanvases.map(() =>
     sourceCtx.createImageData(FLOWER_W, FLOWER_H)
   );
 
@@ -121,14 +100,7 @@ function buildLayers() {
       const isBlue = x >= 360 && x < 480 && y >= 80 && y < 230 &&
         b > 70 && b > r * 1.22 && b > g * 1.03;
 
-      if (isBlue) {
-        const bi = ((y - 80) * 120 + (x - 360)) * 4;
-        butterfly.data[bi] = r;
-        butterfly.data[bi + 1] = g;
-        butterfly.data[bi + 2] = b;
-        butterfly.data[bi + 3] = a;
-        continue;
-      }
+      if (isBlue) continue;
 
       const isFlowerRegion = y >= 105 && y <= 390 && x >= 25 && x <= 550;
       let nearest = -1;
@@ -186,46 +158,6 @@ function buildLayers() {
 
   baseCtx.putImageData(base, 0, 0);
   codeCtx.putImageData(code, 0, 0);
-  butterflyCtx.putImageData(butterfly, 0, 0);
-  butterflyCtx.save();
-  butterflyCtx.strokeStyle = "rgba(105,175,255,0.92)";
-  butterflyCtx.lineWidth = 2;
-  butterflyCtx.lineCap = "round";
-  butterflyCtx.beginPath();
-  butterflyCtx.moveTo(60, 68);
-  butterflyCtx.lineTo(60, 105);
-  butterflyCtx.moveTo(60, 70);
-  butterflyCtx.lineTo(51, 57);
-  butterflyCtx.moveTo(60, 70);
-  butterflyCtx.lineTo(69, 57);
-  butterflyCtx.stroke();
-  butterflyCtx.fillStyle = "rgba(35,85,150,0.95)";
-  butterflyCtx.beginPath();
-  butterflyCtx.ellipse(60, 86, 3.2, 19, 0, 0, Math.PI * 2);
-  butterflyCtx.fill();
-  butterflyCtx.restore();
-
-  leftWingCtx.clearRect(0, 0, 120, 150);
-  leftWingCtx.save();
-  leftWingCtx.beginPath();
-  leftWingCtx.rect(0, 0, 60, 150);
-  leftWingCtx.clip();
-  leftWingCtx.drawImage(butterflyCanvas, 0, 0);
-  leftWingCtx.restore();
-  leftWingCtx.clearRect(50, 0, 10, 150);
-
-  rightWingCtx.clearRect(0, 0, 120, 150);
-  rightWingCtx.save();
-  rightWingCtx.beginPath();
-  rightWingCtx.rect(60, 0, 60, 150);
-  rightWingCtx.clip();
-  rightWingCtx.drawImage(butterflyCanvas, 0, 0);
-  rightWingCtx.restore();
-  rightWingCtx.clearRect(60, 0, 10, 150);
-
-  bodyCtx.clearRect(0, 0, 120, 150);
-  bodyCtx.drawImage(butterflyCanvas, 50, 48, 20, 65, 50, 48, 20, 65);
-
   groupData.forEach((data, i) => flowerContexts[i].putImageData(data, 0, 0));
 
   const pixels = src.data;
